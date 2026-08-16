@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScreenCoverage — screenplay to shot list, continuity &amp; budget in one command</title>
+<meta name="description" content="Free, open-source CLI that turns screenplay text into a shot list, continuity check, and indie budget estimate as a PDF. Zero dependencies, runs locally.">
+<style>
+  :root {
+    --bg: #0d0f12; --panel: #14171c; --panel2: #191d24;
+    --ink: #e8e6e1; --mut: #9aa0a8; --dim: #6b7078;
+    --acc: #e0552a; --acc2: #f0a35e; --ok: #6fbf8a; --warn: #d9a441;
+    --line: #262b33; --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--ink);
+         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         line-height: 1.6; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
+  a { color: var(--acc2); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .mono { font-family: var(--mono); }
+
+  /* nav */
+  nav { display: flex; justify-content: space-between; align-items: center;
+        padding: 18px 0; border-bottom: 1px solid var(--line); }
+  .logo { font-family: var(--mono); font-weight: 700; font-size: 15px;
+          letter-spacing: 2px; color: var(--ink); }
+  .logo span { color: var(--acc); }
+  nav .links a { color: var(--mut); font-size: 14px; margin-left: 22px; }
+  nav .links a:hover { color: var(--ink); text-decoration: none; }
+
+  /* hero */
+  header { padding: 72px 0 40px; text-align: left;
+           background:
+             radial-gradient(ellipse 80% 60% at 70% -10%, rgba(224,85,42,.14), transparent),
+             var(--bg); }
+  .tag { font-family: var(--mono); color: var(--acc); font-size: 13px;
+         letter-spacing: 3px; margin-bottom: 18px; }
+  h1 { font-size: clamp(34px, 5.2vw, 56px); line-height: 1.08;
+       font-weight: 800; letter-spacing: -1.5px; max-width: 780px; }
+  h1 .clip { color: var(--acc); }
+  .sub { color: var(--mut); font-size: 18px; max-width: 640px;
+         margin: 22px 0 30px; }
+  .cta-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .btn { display: inline-block; padding: 12px 26px; border-radius: 8px;
+         font-weight: 600; font-size: 15px; border: 1px solid transparent; }
+  .btn-p { background: var(--acc); color: #fff; }
+  .btn-p:hover { background: #c74822; text-decoration: none; }
+  .btn-s { border-color: var(--line); color: var(--ink); background: var(--panel); }
+  .btn-s:hover { border-color: var(--dim); text-decoration: none; }
+  .zero { color: var(--dim); font-size: 13px; font-family: var(--mono); }
+
+  /* terminal */
+  .term { margin: 48px 0 20px; background: #0a0c0f;
+          border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+          box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  .term-bar { display: flex; align-items: center; gap: 8px; padding: 11px 14px;
+              background: var(--panel2); border-bottom: 1px solid var(--line); }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .d1 { background: #ff5f57; } .d2 { background: #febc2e; } .d3 { background: #28c840; }
+  .term-title { margin-left: 10px; color: var(--dim); font-size: 12px;
+                font-family: var(--mono); }
+  .term pre { padding: 20px 22px; font-family: var(--mono); font-size: 12.5px;
+              line-height: 1.55; color: #cdd3da; overflow-x: auto; }
+  .c-dim { color: var(--dim); } .c-acc { color: var(--acc); }
+  .c-ok { color: var(--ok); } .c-warn { color: var(--warn); }
+  .c-wht { color: #fff; }
+
+  /* stats strip */
+  .strip { display: grid; grid-template-columns: repeat(4, 1fr);
+           gap: 14px; margin: 34px 0 0; }
+  .stat { background: var(--panel); border: 1px solid var(--line);
+          border-radius: 10px; padding: 18px 20px; }
+  .stat .n { font-size: 26px; font-weight: 800; letter-spacing: -1px;
+             color: var(--ink); }
+  .stat .l { color: var(--dim); font-size: 12px; font-family: var(--mono);
+             letter-spacing: 1px; margin-top: 2px; }
+
+  /* sections */
+  section { padding: 64px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 28px; letter-spacing: -0.5px; margin-bottom: 10px; }
+  .lead { color: var(--mut); max-width: 640px; margin-bottom: 34px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line);
+          border-radius: 10px; padding: 24px; }
+  .card h3 { font-size: 16px; margin-bottom: 8px; }
+  .card p { color: var(--mut); font-size: 14px; }
+  .card .ic { font-family: var(--mono); color: var(--acc); font-size: 13px;
+              margin-bottom: 12px; display: block; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .check li { list-style: none; padding-left: 28px; position: relative;
+              margin-bottom: 14px; color: var(--mut); font-size: 15px; }
+  .check li::before { content: "▸"; position: absolute; left: 6px;
+                      color: var(--acc); font-family: var(--mono); }
+  .check b { color: var(--ink); }
+
+  code.k { font-family: var(--mono); background: var(--panel2);
+           border: 1px solid var(--line); border-radius: 5px;
+           padding: 1px 7px; font-size: 0.9em; color: var(--acc2); }
+
+  footer { border-top: 1px solid var(--line); padding: 34px 0 60px;
+           color: var(--dim); font-size: 13px; display: flex;
+           justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  footer a { color: var(--mut); }
+
+  @media (max-width: 820px) {
+    .grid, .grid2, .strip { grid-template-columns: 1fr 1fr; }
+    nav .links a:nth-child(1) { display: none; }
+  }
+  @media (max-width: 520px) {
+    .grid, .strip { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <div class="logo">SCREEN<span>COVERAGE</span></div>
+  <div class="links">
+    <a href="#how">How it works</a>
+    <a href="#report">The report</a>
+    <a href="https://github.com/jtabsbm/screencoverage#readme">Docs</a>
+    <a class="mono" href="https://github.com/jtabsbm/screencoverage">GitHub ↗</a>
+  </div>
+</nav>
+
+<header>
+  <div class="tag">SCENE 1 — INT. TERMINAL — DAY</div>
+  <h1>Your screenplay, <span class="clip">covered</span> before the coffee cools.</h1>
+  <p class="sub">A free, open-source CLI that reads your screenplay text and hands
+     back a shot list, a continuity check, and an indie budget estimate — as a
+     clean PDF. One command. No dependencies. No uploads.</p>
+  <div class="cta-row">
+    <a class="btn btn-p mono" href="https://github.com/jtabsbm/screencoverage">★ Get it on GitHub</a>
+    <a class="btn btn-s" href="sample-report.pdf">View sample report (PDF)</a>
+    <span class="zero">python 3.10+ · stdlib only · MIT</span>
+  </div>
+
+  <div class="term">
+    <div class="term-bar">
+      <span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span>
+      <span class="term-title">~/myshort — zsh</span>
+    </div>
+<pre><span class="c-dim">$</span> pip install git+https://github.com/jtabsbm/screencoverage.git
+<span class="c-dim">$</span> screencoverage the_meeting.txt --project <span class="c-wht">"The Meeting"</span>
+<span class="c-dim">──────────────────────────────────────────────────────────────</span>
+  <span class="c-acc">SCREENCOVERAGE — The Meeting</span>
+<span class="c-dim">──────────────────────────────────────────────────────────────</span>
+  scenes 4  ·  pages 0.62  ·  locations 3  ·  characters 2  ·  shots 28
+
+  SHOT LIST <span class="c-dim">(first shot per scene)</span>
+      1. INT. COFFEE SHOP - MORNING            8 shots
+      2. INT. SARAH'S APARTMENT - NIGHT        6 shots
+      3. EXT. CITY ROOFTOP - SUNSET            6 shots
+      4. EXT. CITY ROOFTOP - NIGHT             8 shots
+
+  CONTINUITY
+    <span class="c-warn">[INFO]</span> location_time_mismatch: CITY ROOFTOP is visited at different
+    times (sc3=SUNSET, sc4=NIGHT) — veri...
+
+  BUDGET ESTIMATE <span class="c-dim">(indie rates)</span>
+    total <span class="c-ok">$5,112</span>  ·  1 shoot days  ·  0.62 min runtime
+      crew $2,500 · locations $1,500 · equipment $800 · post $312
+
+  PDF report → <span class="c-wht">the_meeting_coverage.pdf</span>
+<span class="c-dim">──────────────────────────────────────────────────────────────</span></pre>
+  </div>
+
+  <div class="strip">
+    <div class="stat"><div class="n">0</div><div class="l">DEPENDENCIES</div></div>
+    <div class="stat"><div class="n">&lt;1s</div><div class="l">TYPICAL RUN</div></div>
+    <div class="stat"><div class="n">30</div><div class="l">TESTS PASSING</div></div>
+    <div class="stat"><div class="n">100%</div><div class="l">LOCAL — NO UPLOADS</div></div>
+  </div>
+</header>
+
+<section id="how">
+  <h2>How it works</h2>
+  <p class="lead">Three deterministic passes over your text — no cloud, no API keys,
+     nothing leaves your machine.</p>
+  <div class="grid">
+    <div class="card">
+      <span class="ic">01 / PARSE</span>
+      <h3>Standard format in</h3>
+      <p><code class="k">INT.</code>/<code class="k">EXT.</code> scene headings with
+         time of day, ALL-CAPS character cues with <code class="k">(V.O.)</code>
+         extensions, dialogue. Pages estimated in industry eighths.</p>
+    </div>
+    <div class="card">
+      <span class="ic">02 / BOARD</span>
+      <h3>Shot list out</h3>
+      <p>Every scene gets an establishing wide, per-character medium + close
+         coverage, keyword-driven extras (tracking for movement, inserts for
+         phones), and a closer — each with camera move and duration.</p>
+    </div>
+    <div class="card">
+      <span class="ic">03 / FLAG &amp; PRICE</span>
+      <h3>Continuity + budget</h3>
+      <p>Same location at different times of day, characters who vanish for
+         scenes, typo'd names — caught before they cost a reshoot. Then a
+         shoot-day and cost breakdown at configurable indie rates.</p>
+    </div>
+  </div>
+</section>
+
+<section id="report">
+  <h2>The report</h2>
+  <p class="lead">A single branded PDF (built by a pure-Python PDF writer — even the
+     PDF generation has zero dependencies) with everything a 1st AD, DP, or
+     producer asks for.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>Inside the PDF</h3>
+      <ul class="check">
+        <li><b>Summary dashboard</b> — scenes, pages, locations, cast, shot count</li>
+        <li><b>Scene index</b> — heading, eighths, cast, shots per scene</li>
+        <li><b>Full shot list</b> — numbered, typed, with moves &amp; durations</li>
+        <li><b>Continuity notes</b> — severity-tagged, scene-referenced</li>
+        <li><b>Budget table</b> — crew, locations, equipment, post + cut-cost suggestions</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>For pipelines</h3>
+      <ul class="check">
+        <li><code class="k">--json</code> dumps the full structured report</li>
+        <li>Importable stages: <code class="k">ScreenplayParser</code>,
+            <code class="k">ShotListGenerator</code>,
+            <code class="k">ContinuityChecker</code>,
+            <code class="k">BudgetEstimator</code></li>
+        <li>Configurable rates via <code class="k">BudgetEstimator(rates={...})</code></li>
+        <li>Exit codes: <code class="k">0</code> ok, <code class="k">2</code> missing file</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Get it</h2>
+  <p class="lead">Clone and run, or pip-install straight from GitHub. Python 3.10+,
+     no third-party packages.</p>
+  <div class="term" style="margin-top:0">
+    <div class="term-bar">
+      <span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span>
+      <span class="term-title">install</span>
+    </div>
+<pre><span class="c-dim"># run from a clone</span>
+git clone https://github.com/jtabsbm/screencoverage.git && cd screencoverage
+python -m screencoverage examples/the_meeting.txt --project <span class="c-wht">"The Meeting"</span>
+
+<span class="c-dim"># or install the CLI</span>
+pip install git+https://github.com/jtabsbm/screencoverage.git
+screencoverage my_script.txt --out coverage.pdf --json report.json</pre>
+  </div>
+</section>
+
+<footer>
+  <div>ScreenCoverage · MIT License · Built for indie crews who prep tonight and shoot tomorrow.</div>
+  <div><a href="https://github.com/jtabsbm/screencoverage">GitHub</a> ·
+       <a href="sample-report.pdf">Sample report</a> ·
+       <a href="https://github.com/jtabsbm/screencoverage#readme">README</a></div>
+</footer>
+
+</div>
+</body>
+</html>
